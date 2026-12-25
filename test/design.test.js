@@ -60,3 +60,18 @@ test('flat design: no gradients, no coloured glows, no purple left behind', () =
     assert.doesNotMatch(text, /#(6366f1|8b5cf6|5b5bf0|7c7cff)|99,\s*102,\s*241/i, `${f}: old purple`);
   }
 });
+
+// The rules below follow the unslop design skill (github.com/heydamir/unslop).
+const declarations = (property) => [...css.matchAll(new RegExp(`(?<![\\w-])(${property}):\\s*([^;}]+)`, 'g'))].map((m) => [m[1], m[2].trim()]);
+const offending = (property, ok) => declarations(property).filter(([, value]) => !ok(value)).map(([p, v]) => `${p}: ${v}`);
+
+test('spacing sits on a 4px grid (1px and 2px nudges allowed)', () => {
+  const onGrid = (value) => [...value.matchAll(/(\d*\.?\d+)px/g)].every(([, n]) => +n <= 2 || +n % 4 === 0);
+  assert.deepEqual(offending('padding(?:-\\w+)?|margin(?:-\\w+)?|gap', onGrid), []);
+});
+
+test('type: weights 400 to 600, no italic, no tight tracking', () => {
+  assert.deepEqual(offending('font-weight', (v) => ['400', '500', '600'].includes(v)), []);
+  assert.deepEqual(offending('font', (v) => !/\b(italic|[789]\d\d|650)\b/.test(v)), []);
+  assert.deepEqual(offending('letter-spacing', (v) => !v.startsWith('-')), []);
+});
