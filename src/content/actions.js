@@ -140,12 +140,12 @@
     style.textContent = `
       [hidden]{display:none!important}
       .badge{position:fixed;right:16px;bottom:16px;display:flex;align-items:center;gap:8px;padding:8px 14px;
-        border-radius:999px;background:#1b1d29;color:#fff;font:600 12px/1.2 system-ui,sans-serif;
+        border-radius:999px;background:#15191a;color:#fff;font:600 12px/1.2 system-ui,sans-serif;
         box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:min(460px,calc(100vw - 32px))}
       .badge span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .dot{width:8px;height:8px;border-radius:50%;background:#7c7cff;animation:p 1s infinite alternate}
+      .dot{width:8px;height:8px;border-radius:50%;background:#85adf7;animation:p 1s infinite alternate}
       @keyframes p{to{opacity:.3}}
-      .flash{position:fixed;border:2px solid #6366f1;border-radius:6px;background:rgba(99,102,241,.12);
+      .flash{position:fixed;border:2px solid #1a56c4;border-radius:6px;background:rgba(26,86,196,.12);
         transition:opacity .5s;box-sizing:border-box}`;
     const badge = document.createElement('div');
     badge.className = 'badge';

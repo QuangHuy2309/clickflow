@@ -49,12 +49,9 @@ function png(width, height, rgba, { alpha = true } = {}) {
   ]);
 }
 
-const lerp = (a, b, t) => a + (b - a) * t;
-const mix = (c1, c2, t) => c1.map((v, i) => lerp(v, c2[i], t));
-const INDIGO = [99, 102, 241];
-const VIOLET = [139, 92, 246];
+const INK = [21, 25, 26];
 const WHITE = [255, 255, 255];
-const DOT_COLORS = [[94, 234, 212], [253, 186, 116], [244, 114, 182]];
+const RED = [255, 93, 72];
 
 function inPolygon(x, y, pts) {
   let inside = false;
@@ -72,18 +69,14 @@ function inRoundRect(x, y, x0, y0, w, h, r) {
 }
 
 // Cursor arrow, in unit coordinates of the icon square.
-const CURSOR = [[0.34, 0.24], [0.34, 0.76], [0.46, 0.645], [0.555, 0.84], [0.635, 0.80], [0.54, 0.605], [0.71, 0.605]];
-const DOTS = [[0.24, 0.24], [0.24, 0.40], [0.24, 0.56]];
+const CURSOR = [[0.30, 0.18], [0.30, 0.78], [0.44, 0.645], [0.55, 0.87], [0.645, 0.825], [0.535, 0.60], [0.73, 0.60]];
 
 // Returns [r,g,b,a] for a point in unit icon space, or null if transparent.
 function iconSample(u, v) {
-  if (!inRoundRect(u, v, 0.04, 0.04, 0.92, 0.92, 0.22)) return null;
+  if (!inRoundRect(u, v, 0.04, 0.04, 0.92, 0.92, 0.18)) return null;
   if (inPolygon(u, v, CURSOR)) return [...WHITE, 255];
-  for (let i = 0; i < DOTS.length; i++) {
-    const [dx, dy] = DOTS[i];
-    if ((u - dx) ** 2 + (v - dy) ** 2 <= 0.045 ** 2) return [...DOT_COLORS[i], 255];
-  }
-  return [...mix(INDIGO, VIOLET, (u + v) / 2), 255];
+  if ((u - 0.73) ** 2 + (v - 0.27) ** 2 <= 0.11 ** 2) return [...RED, 255];
+  return [...INK, 255];
 }
 
 function render(width, height, sample, ss = 4) {
@@ -121,26 +114,26 @@ for (const size of [16, 32, 48, 128]) {
   writeFileSync(join(root, 'store', 'store-icon-128.png'), png(128, 128, out));
 }
 
-// 440×280 promo tile: gradient background with the icon and a row of "step" chips.
+// 440×280 promo tile: the icon beside a ruled sheet of steps, on a flat
+// background.
 mkdirSync(join(root, 'store'), { recursive: true });
 const TW = 440, TH = 280;
-const CHIP_COLORS = [[91, 91, 240], [14, 159, 157], [217, 119, 6], [139, 92, 246]];
+const PAPER = [255, 255, 255], RULE = [216, 220, 220], BAR = [176, 184, 186], BLUE = [26, 86, 196], BLUE_SOFT = [231, 238, 251];
 writeFileSync(join(root, 'store', 'promo-small-440x280.png'), png(TW, TH, render(TW, TH, (u, v) => {
   const x = u * TW, y = v * TH;
-  const bg = mix([30, 27, 75], [76, 29, 149], (u * 0.7 + v * 0.3));
-  const iconBox = { x: 40, y: 76, s: 128 };
+  const bg = [227, 230, 230];
+  const iconBox = { x: 40, y: 92, s: 96 };
   if (x >= iconBox.x && x < iconBox.x + iconBox.s && y >= iconBox.y && y < iconBox.y + iconBox.s) {
     const c = iconSample((x - iconBox.x) / iconBox.s, (y - iconBox.y) / iconBox.s);
-    // The icon's soft edges are blended into the background: no alpha.
-    if (c) return [...mix(bg, c.slice(0, 3), (c[3] ?? 255) / 255), 255];
+    if (c) return [...c.slice(0, 3), 255];
   }
-  for (let i = 0; i < 4; i++) {
-    const cy = 62 + i * 42;
-    if (inRoundRect(x, y, 200, cy, 200, 30, 10)) {
-      if (inRoundRect(x, y, 210, cy + 7, 16, 16, 5)) return [...CHIP_COLORS[i], 255];
-      if (inRoundRect(x, y, 236, cy + 11, 110 - i * 14, 8, 4)) return [205, 208, 230, 255];
-      return [255, 255, 255, 255];
-    }
+  if (inRoundRect(x, y, 176, 60, 224, 160, 8)) {
+    const row = Math.floor((y - 60) / 40), dy = (y - 60) % 40;
+    const current = row === 2;
+    if (row > 0 && dy < 1) return [...RULE, 255];
+    if (inRoundRect(x, y, 190, 60 + row * 40 + 14, 14, 12, 3)) return [...(current ? BLUE : BAR), 255];
+    if (inRoundRect(x, y, 220, 60 + row * 40 + 16, [132, 104, 148, 88][row] || 0, 8, 2)) return [...INK, 255];
+    return [...(current ? BLUE_SOFT : PAPER), 255];
   }
   return [...bg, 255];
 }, 2), { alpha: false }));

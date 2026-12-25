@@ -10,11 +10,8 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="../../icons/icon48.png" alt="" width="30" height="30">
-      <div class="brand-text">
-        <span class="brand-name">ClickFlow</span>
-        <span class="brand-sub">Click &amp; type automation</span>
-      </div>
+      <img src="../../icons/icon48.png" alt="" width="22" height="22">
+      <span class="brand-name">ClickFlow</span>
     </div>
     <div class="plan-switch">
       <label class="sr-only" for="planSelect">Current plan</label>
@@ -47,10 +44,6 @@
   <main id="main">
     <section id="panel-steps" role="tabpanel" aria-labelledby="tab-steps">
       <div id="emptyState" class="empty" hidden>
-        <div class="empty-art" aria-hidden="true">
-          <span class="ea-card ea-1"></span><span class="ea-card ea-2"></span><span class="ea-card ea-3"></span>
-          <span class="ea-dot"></span>
-        </div>
         <h2>Record your first flow</h2>
         <p class="muted">Press record and use the page as usual. Every click, text entry and selection becomes a step you can replay.</p>
         <button id="emptyRecordBtn" class="btn btn-record btn-lg"></button>
@@ -134,7 +127,7 @@
             <label for="runDelay">Delay between runs (ms)</label>
             <input id="runDelay" type="number" min="0" max="600000" step="100">
           </div>
-          <div class="field">
+          <div class="field span-2">
             <label for="onError">If a step still fails</label>
             <select id="onError">
               <option value="stop">Stop everything</option>
@@ -155,7 +148,7 @@
         <p class="muted">Questions or feedback? Email
           <a href="mailto:lqhuy2309@gmail.com" target="_blank" rel="noopener">lqhuy2309@gmail.com</a></p>
         <details class="coffee">
-          <summary>☕ Buy me a coffee</summary>
+          <summary>Buy me a coffee</summary>
           <p class="muted">If ClickFlow saves you time, you can support it by scanning this VietQR code with any Vietnamese banking app.</p>
           <img src="coffee-qr.png" width="200" alt="VietQR code for a bank transfer to Luong Quang Huy, Techcombank 2309 1999 09">
           <p class="muted">Luong Quang Huy · Techcombank · 2309 1999 09</p>

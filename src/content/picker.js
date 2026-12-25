@@ -13,12 +13,12 @@
     const root = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = `
-      .box{position:fixed;border:2px solid #6366f1;background:rgba(99,102,241,.15);border-radius:6px;box-sizing:border-box}
-      .tip{position:fixed;max-width:420px;padding:4px 8px;border-radius:6px;background:#1b1d29;color:#fff;
+      .box{position:fixed;border:2px solid #1a56c4;background:rgba(26,86,196,.15);border-radius:6px;box-sizing:border-box}
+      .tip{position:fixed;max-width:420px;padding:4px 8px;border-radius:6px;background:#15191a;color:#fff;
         font:12px/1.4 ui-monospace,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:9px 18px;border-radius:999px;
-        background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font:600 13px/1.2 system-ui,sans-serif;
-        box-shadow:0 8px 28px rgba(79,70,229,.4)}`;
+        background:#15191a;color:#fff;font:600 13px/1.2 system-ui,sans-serif;
+        box-shadow:0 8px 28px rgba(0,0,0,.3)}`;
     const box = document.createElement('div');
     box.className = 'box';
     const tip = document.createElement('div');
