@@ -38,11 +38,11 @@
     const style = document.createElement('style');
     style.textContent = `
       .bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;
-        padding:9px 18px;border-radius:999px;background:#1b1d29;color:#fff;font:600 13px/1.2 system-ui,sans-serif;
+        padding:9px 18px;border-radius:999px;background:#15191a;color:#fff;font:600 13px/1.2 system-ui,sans-serif;
         box-shadow:0 8px 28px rgba(0,0,0,.3)}
-      .dot{width:9px;height:9px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 rgba(239,68,68,.6);animation:p 1.4s infinite}
-      @keyframes p{70%{box-shadow:0 0 0 8px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
-      .flash{position:fixed;border:2px solid #10b981;border-radius:6px;background:rgba(16,185,129,.12);
+      .dot{width:9px;height:9px;border-radius:50%;background:#c22f1c;box-shadow:0 0 0 0 rgba(194,47,28,.6);animation:p 1.4s infinite}
+      @keyframes p{70%{box-shadow:0 0 0 8px rgba(194,47,28,0)}100%{box-shadow:0 0 0 0 rgba(194,47,28,0)}}
+      .flash{position:fixed;border:2px solid #1a56c4;border-radius:6px;background:rgba(26,86,196,.12);
         box-sizing:border-box;transition:opacity .6s}`;
     const bar = document.createElement('div');
     bar.className = 'bar';

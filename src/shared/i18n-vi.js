@@ -167,7 +167,7 @@ export const VI = {
   About: 'Giới thiệu',
   'Made by': 'Tác giả',
   'Questions or feedback? Email': 'Câu hỏi hoặc góp ý? Gửi email tới',
-  '☕ Buy me a coffee': '☕ Mời tác giả ly cà phê',
+  'Buy me a coffee': 'Mời tác giả ly cà phê',
   'If ClickFlow saves you time, you can support it by scanning this VietQR code with any Vietnamese banking app.':
     'Nếu ClickFlow giúp bạn tiết kiệm thời gian, bạn có thể ủng hộ bằng cách quét mã VietQR này bằng ứng dụng ngân hàng bất kỳ.',
   'VietQR code for a bank transfer to Luong Quang Huy, Techcombank 2309 1999 09':
@@ -360,7 +360,6 @@ export const VI = {
   'Repeat steps for every row of a list that matches a rule': 'Lặp lại các bước cho mỗi hàng của danh sách khớp điều kiện',
 
   // ---- Static page text
-  'Click & type automation': 'Tự động nhấp & gõ',
   Steps: 'Các bước',
   Data: 'Dữ liệu',
   Settings: 'Cài đặt',

@@ -353,6 +353,26 @@ try {
   await panel.screenshot({ path: join(out, 'panel-dark.png') });
   await panel.emulateMedia({ colorScheme: 'light' });
 
+  // ---- Layout: no tab scrolls sideways, down to the narrowest side panel.
+  {
+    const size = panel.viewportSize();
+    for (const width of [320, 400]) {
+      await panel.setViewportSize({ width, height: size.height });
+      for (const name of ['steps', 'data', 'settings']) {
+        await panel.click(`#tab-${name}`);
+        const wide = await panel.evaluate(() => ['body', '#main', '#dock'].filter((q) => {
+          const el = document.querySelector(q);
+          return el.scrollWidth > el.clientWidth;
+        }));
+        assert.deepEqual(wide, [], `${name} tab overflows at ${width}px`);
+        await panel.screenshot({ path: join(out, `layout-${name}-${width}.png`) });
+      }
+    }
+    await panel.click('#tab-steps');
+    await panel.setViewportSize(size);
+    ok('layout: no sideways scroll at 320 and 400 px');
+  }
+
   // ================= Google-like search site =================
   // Regression tests for: Enter not submitting a <textarea> search box with
   // no submit button, keyCode-checking handlers, generated ids/classes, and
