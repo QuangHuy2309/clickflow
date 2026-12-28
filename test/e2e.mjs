@@ -101,6 +101,8 @@ try {
       await tab.mouse.move(g.x + g.width / 2, toY, { steps: 10 });
       if (escape) await tab.keyboard.press('Escape');
       await tab.mouse.up();
+      // Let the drag's click guard (a 0 ms timer) clear: CDP input can beat it.
+      await tab.evaluate(() => new Promise((r) => setTimeout(r, 50)));
     };
     const boxOf = (loc) => loc.boundingBox();
 
@@ -156,6 +158,12 @@ try {
   panel.on('console', (m) => { if (m.type() === 'error') console.error('panel console:', m.text()); });
   await panel.setViewportSize({ width: 380, height: 860 });
   await panel.waitForSelector('#runBtn svg');
+  // A real side panel sits inside the page's window. This popup stands in for
+  // it, and newer Chromium focuses it on click, so keep it out of the tab query.
+  await panel.evaluate(() => {
+    const query = chrome.tabs.query.bind(chrome.tabs);
+    chrome.tabs.query = (q) => query(q.lastFocusedWindow ? { active: true, windowType: 'normal' } : q);
+  });
   await site.bringToFront();
   await waitUntil(panel, () => !document.getElementById('siteChip').hidden, 5000);
   ok('panel sees playground with site access:', await panel.textContent('#siteChip'));
@@ -906,7 +914,7 @@ try {
   await panel.evaluate(() => document.getElementById('toasts').replaceChildren());
   await panel.click('#runBtn');
   await panel.waitForSelector('.toast.error');
-  assert.match(await panel.textContent('.toast.error'), /access|can't run/i);
+  assert.match(await panel.textContent('.toast.error'), /access|can.t run/i);
   assert.equal(await panel.isVisible('#stopBtn'), false, 'run must not start');
   ok('restricted page refused:', await panel.textContent('.toast.error'));
 
