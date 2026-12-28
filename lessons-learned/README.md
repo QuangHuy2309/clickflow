@@ -6,6 +6,7 @@ A running log of bugs found in reviews and testing: what broke, why, and what no
 
 | Date | Entry | Topics |
 |---|---|---|
+| 2026-12-28 | [Next-version review](2026-12-28-next-version-review.md) | early text fallback, silent save failures, two windows, revealed passwords, decimal marks, e2e on newer Chromium |
 | 2026-10-31 | [Then wait, For each row, Vietnamese](2026-10-31-wait-rows-vietnamese.md) | tab opener window, retry after side effects, i18n keys, CSS specificity, baseline under load, row loop as a container, pointer drag, nested CSS state |
 | 2026-10-31 | [Slow steps & Stop review](2026-10-31-slow-steps-and-stop-review.md) | waiting for full page load, Stop/Pause only between steps, hung page calls, shared timeout |
 | 2026-10-31 | [Speed & upgrades review](2026-10-31-speed-and-upgrades-review.md) | per-step overhead 160→49 ms, auto run count, hidden-element clicks, screenshot permission, test assumptions |
@@ -41,3 +42,5 @@ Create `YYYY-MM-DD-short-topic.md` with one section per lesson, and add a row to
 12. **Don't retry a step that already had side effects** (tabs opened, rows clicked). Retry only from a clean state.
 13. **Every UI string goes through t()**, and logic never reads displayed text. The i18n test catches missing translations.
 14. **Nested UI: style state with child combinators** (`.block.is-error > .step-card`), or a parent's state leaks into its children.
+15. **A fallback must give the primary a fair chance first.** Guessing on the first check acts on whatever loaded earliest.
+16. **Shared storage has other writers.** Merge what others saved, and report failed writes.

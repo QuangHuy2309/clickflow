@@ -390,4 +390,5 @@ export const VI = {
   "Pick any one row. ClickFlow finds the others like it.": "Chọn một hàng bất kỳ. ClickFlow sẽ tìm các hàng giống nó.",
   "Rows that are ticked": "Những hàng đã được tích",
   "Pick it in any row": "Chọn nó ở một hàng bất kỳ",
+  "ClickFlow couldn’t save your changes: {error}": "ClickFlow không lưu được thay đổi: {error}",
 };

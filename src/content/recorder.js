@@ -17,8 +17,16 @@
     || el instanceof HTMLTextAreaElement
     || (el instanceof HTMLElement && el.isContentEditable);
 
+  // A "show password" button turns the field into a text field, so fields are
+  // remembered as passwords from when they were one, or known by their name.
+  const passwords = new WeakSet();
+  const PASSWORD_HINT = /passw|passcode|pwd|m[aậ]t[\s_-]*kh[aẩ]u/i;
+  const notePasswords = () => { for (const el of document.querySelectorAll('input[type=password]')) passwords.add(el); };
+
   const isSecret = (el) => el instanceof HTMLInputElement
-    && (el.type === 'password' || /cc-|one-time-code|new-password|current-password/.test(el.autocomplete || ''));
+    && (el.type === 'password' || passwords.has(el)
+      || /cc-|one-time-code|new-password|current-password/.test(el.autocomplete || '')
+      || [el.name, el.id, el.placeholder, el.getAttribute('aria-label')].some((v) => PASSWORD_HINT.test(v || '')));
 
   const textOf = (el) => (el.textContent || '').replace(/\s+/g, ' ').trim();
   const isGone = (el) => !el.isConnected || el.getClientRects().length === 0;
@@ -86,6 +94,7 @@
   function onInput(e) {
     const el = e.target;
     if (!e.isTrusted || !isTextField(el)) return;
+    notePasswords();
     if (session.enterCandidate === el) session.enterCandidate = null;
     const pending = session.typing.get(el);
     clearTimeout(pending?.timer);
@@ -99,6 +108,7 @@
   }
 
   function onKeydown(e) {
+    notePasswords(); // before a reveal button acts
     if (!e.isTrusted || e.key !== 'Enter' || !isTextField(e.target)) return;
     const el = e.target;
     if (el instanceof HTMLTextAreaElement || el.isContentEditable) {
@@ -250,6 +260,7 @@
   function onPointerDown(e) {
     if (!e.isTrusted || e.button !== 0) return;
     onScrollInput(e); // may be a scrollbar drag
+    notePasswords(); // before a reveal button acts
     const el = clickTarget(e);
     session.pressed = null;
     if (!el) return;
@@ -343,6 +354,7 @@
       scrolls: new Map(), positions: new Map(), userScrollUntil: 0, unclaimed: null,
     };
     session.positions.set(pageScroller(), window.scrollY);
+    notePasswords();
     for (const [t, fn] of DOC_LISTENERS) document.addEventListener(t, fn, { capture: true, passive: PASSIVE.has(t) });
     window.addEventListener('keydown', onKeydownAfterPage);
     window.addEventListener('pagehide', onPageHide);
