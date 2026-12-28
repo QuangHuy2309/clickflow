@@ -43,7 +43,7 @@ The store listing (description, images, privacy answers) is still edited in the 
 ## Releasing a new version
 
 1. Raise `version` in `manifest.json` and `package.json`, and merge to `master` through a PR.
-2. `git tag v1.3.1 && git push origin v1.3.1`
+2. `git tag v1.4.0 && git push origin v1.4.0`
 3. Approve the waiting run in the Actions tab. It runs the unit tests, uploads the zip, and submits it for review.
 
 ## Security notes
