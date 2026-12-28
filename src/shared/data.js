@@ -50,10 +50,36 @@ export function usedDatasets(plan, opts) {
   return used;
 }
 
-// Placeholders used by enabled steps that don't match any data set.
+// A step's values for one run. What Extract steps read wins over a data set of
+// the same name, except in selectors: text from a page must not steer which
+// element a step acts on. One pass, so read text is never expanded again.
+export function fillBlock(block, values, vars, runIndex) {
+  const out = { ...block };
+  for (const f of BLOCK_TYPES[block.type].fields) {
+    if (typeof out[f.key] !== 'string' || f.kind === 'enum') continue;
+    out[f.key] = applyTemplate(out[f.key], f.kind === 'selector' ? values : { ...values, ...vars }, runIndex);
+  }
+  return out;
+}
+
+// Placeholders used by enabled steps that neither a data set nor an earlier
+// Extract step provides. In a selector, only data sets count.
 export function unknownPlaceholders(plan) {
-  const known = new Set(plan.datasets.map((d) => d.name));
-  return [...usedDatasets(plan, { enabledOnly: true })].filter((p) => !known.has(p));
+  const sets = new Set(plan.datasets.map((d) => d.name));
+  const read = new Set();
+  const unknown = new Set();
+  const visit = (b) => {
+    for (const f of BLOCK_TYPES[b.type].fields) {
+      if (typeof b[f.key] !== 'string' || f.kind === 'enum') continue;
+      for (const p of placeholders(b[f.key])) {
+        if (p !== 'index' && !sets.has(p) && !(f.kind !== 'selector' && read.has(p))) unknown.add(p);
+      }
+    }
+    if (b.type === 'extract') read.add(b.name);
+    for (const x of b.steps || []) if (x.enabled) visit(x);
+  };
+  for (const b of plan.blocks) if (b.enabled) visit(b);
+  return [...unknown];
 }
 
 // Renames {{from}} to {{to}} in every step.

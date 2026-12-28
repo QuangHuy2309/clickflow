@@ -3,6 +3,8 @@ import {
   sanitizeBlock, uniqueDataName, waitMax,
 } from '../shared/schema.js';
 import { LANGS, captureStatic, getLang, setLang, t, translateStatic } from '../shared/i18n.js';
+import { toCsv, parseCsv } from '../shared/csv.js';
+import { Results } from '../shared/results.js';
 import { dataRef, datasetValues, nameFromSelector, renameReferences, runCount, usedDatasets } from '../shared/data.js';
 import { BLOCK_UI, duration, summarize, typeLabel } from './blocks.js';
 import { h, icon } from './dom.js';
@@ -382,7 +384,10 @@ function fieldControl(b, f, li) {
     case 'text':
     case 'textarea': {
       const input = f.kind === 'text'
-        ? h('input', { id, type: 'text', value: b[f.key], maxLength: f.maxLen, oninput: (e) => update(e.target.value) })
+        ? h('input', {
+          id, type: 'text', value: b[f.key], maxLength: f.maxLen, oninput: (e) => update(e.target.value),
+          onchange: f.clean && ((e) => { e.target.value = f.clean(e.target.value); update(e.target.value); }),
+        })
         : h('textarea', { id, rows: 2, value: b[f.key], maxLength: f.maxLen, oninput: (e) => update(e.target.value) });
       control = f.variable ? variableControl(b, f, input) : input;
       break;
@@ -448,9 +453,12 @@ const NEW_SET = '__new__';
 function variableControl(b, f, input) {
   const p = plan();
   const ref = dataRef(b[f.key]);
-  const set = ref && p.datasets.find((d) => d.name === ref);
+  // Names that Extract steps save to; such a value wins over a data set.
+  const read = [...new Set(allSteps(p.blocks).filter((x) => x.type === 'extract' && x.enabled && x.name).map((x) => x.name))];
+  const fromPage = ref && read.includes(ref) ? ref : null;
+  const set = ref && !fromPage && p.datasets.find((d) => d.name === ref);
   const select = h('select', {
-    class: `source-select${set ? '' : ' fixed'}`,
+    class: `source-select${set || fromPage ? '' : ' fixed'}`,
     'aria-label': t('{field}: value source', { field: t(f.label) }),
     title: t('Where this value comes from on each run'),
     onchange: (e) => {
@@ -460,7 +468,9 @@ function variableControl(b, f, input) {
       else setFieldSource(b, f, v);
     },
   },
-  h('option', { value: FIXED, selected: !set }, t('Fixed text')),
+  h('option', { value: FIXED, selected: !set && !fromPage }, t('Fixed text')),
+  read.length > 0 && h('optgroup', { label: t('Read from the page') },
+    read.map((name) => h('option', { value: name, selected: name === fromPage }, name))),
   p.datasets.length > 0 && h('optgroup', { label: t('Data set') },
     p.datasets.map((d) => h('option', { value: d.name, selected: d.name === set?.name }, `${d.name} (${datasetValues(d).length})`))),
   p.datasets.length < LIMITS.datasets && h('option', { value: NEW_SET }, t('+ New data set')));
@@ -473,6 +483,8 @@ function variableControl(b, f, input) {
       h('span', { class: 'uses-preview' }, values.length
         ? `${values.slice(0, 3).join(' · ')}${values.length > 3 ? ' …' : ''}`
         : t('empty, add values')));
+  } else if (fromPage) {
+    body = h('div', { class: 'uses-set' }, h('code', {}, fromPage), h('span', { class: 'uses-preview' }, t('from an Extract step')));
   } else if (ref) {
     body = h('div', { class: 'uses-set missing' }, t('Data set “{name}” doesn’t exist', { name: ref }));
   }
@@ -756,7 +768,7 @@ function datasetCard(d, i, used) {
   del.addEventListener('click', () => deleteDataset(d.id));
 
   const split = h('div', { class: 'segmented mini', role: 'radiogroup', 'aria-label': t('Separate values by') },
-    [['auto', t('Auto')], ['lines', t('Lines')], ['comma', t('Commas')]].map(([value, label]) => h('button', {
+    [['auto', t('Auto')], ['lines', t('Lines')], ['comma', t('Commas')], ['rows', t('Keep blanks')]].map(([value, label]) => h('button', {
       type: 'button',
       role: 'radio',
       'aria-checked': String(d.split === value),
@@ -844,8 +856,55 @@ async function deleteDataset(id) {
   renderBlocks();
 }
 
+// Puts columns into data sets: one of the same name gets the new values. Kept
+// line by line, blanks included, so values stay lined up across sets.
+function setColumns(p, columns) {
+  let size = p.datasets.filter((d) => !columns.some((c) => c.name === d.name)).reduce((n, d) => n + d.text.length, 0);
+  let skipped = 0;
+  for (const { name, values } of columns) {
+    const text = values.map((v) => String(v).replace(/\s+/g, ' ').trim()).join('\n');
+    const old = p.datasets.find((d) => d.name === name);
+    if ((!old && p.datasets.length >= LIMITS.datasets) || size + text.length > LIMITS.data) { skipped++; continue; }
+    size += text.length;
+    if (old) Object.assign(old, { text, split: 'rows' });
+    else p.datasets.push({ ...newDataset(name, text), split: 'rows' });
+  }
+  save();
+  renderData();
+  renderBlocks();
+  return skipped;
+}
+
+// The first line names the data sets; each later line is one run's values.
+async function onImportCsv(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (file.size > LIMITS.importBytes) return toast(t('That CSV file is too large.'), 'error');
+  const [head, ...rows] = parseCsv(await file.text());
+  if (!head || !rows.length) return toast(t('The file needs a header line and at least one line of values.'), 'error');
+  const taken = [];
+  const columns = head.map((title, i) => {
+    const name = uniqueDataName(title, taken);
+    taken.push(name);
+    return { name, values: rows.map((r) => r[i] ?? '') };
+  });
+  const ok = await modal({
+    title: t('Import data sets?'),
+    message: t('{n} line(s) of values. A data set with the same name gets the new values.', { n: rows.length }),
+    list: columns.map((c) => c.name),
+    confirm: t('Import'),
+  });
+  if (!ok) return;
+  const skipped = setColumns(plan(), columns);
+  if (skipped) toast(t('{n} column(s) didn’t fit and were left out.', { n: skipped }), 'error', 5000);
+  else toast(t('Data sets imported.'), 'ok');
+}
+
 function bindData() {
   $('addDatasetBtn').addEventListener('click', addDataset);
+  $('importCsvBtn').addEventListener('click', () => $('csvFile').click());
+  $('csvFile').addEventListener('change', onImportCsv);
 }
 
 // ---------- Settings ----------
@@ -956,16 +1015,55 @@ function logRetry({ run, step, sub, block, attempt, error }) {
 
 // loadMs: time spent waiting for the page the step opened, so slow sites
 // aren't mistaken for slow steps.
-function logStep({ run, step, sub, block, ok, error, ms, loadMs, rows, opened }) {
+function logStep({ run, step, sub, block, ok, error, ms, loadMs, rows, opened, value }) {
   if (block.type === 'screenshot' && ok) return; // logged with its image by logShot
   logAppend(h('li', { class: `log-item ${ok ? 'ok' : 'err'}` },
     icon(ok ? 'check' : 'alert', 14),
     h('span', { class: 'log-text' }, where(run, step, sub), summarize(block),
       !ok && h('span', { class: 'log-err' }, error),
       opened && h('span', { class: 'log-note' }, t('Opened in a new tab')),
+      ok && block.type === 'extract' && h('span', { class: 'log-note log-value' }, value ? `“${value.slice(0, 200)}”` : t('Nothing to read')),
       ok && rows != null && h('span', { class: 'log-note' }, rows ? t(rows === 1 ? '{n} row handled' : '{n} rows handled', { n: rows }) : t('No row matched')),
       ok && loadMs >= 500 && h('span', { class: 'log-note' }, t('{time} of it waiting for the next page to load', { time: duration(loadMs) }))),
     h('span', { class: 'log-ms' }, duration(ms))));
+}
+
+// What the last run's Extract steps read. A new run starts a new table, once
+// it reads something.
+let results = new Results();
+let resultsDone = false;
+let resultsPlanId = null;
+
+function renderResults() {
+  const n = results.size;
+  $('resultsBar').hidden = !n;
+  $('resultsCount').textContent = t(n === 1 ? '{n} result' : '{n} results', { n });
+}
+
+function addResult(entry) {
+  if (resultsDone) results = new Results();
+  resultsDone = false;
+  results.add(entry);
+  resultsPlanId = state.currentId;
+  renderResults();
+}
+
+function downloadResults() {
+  const url = URL.createObjectURL(new Blob([toCsv(results.table())], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'clickflow-results.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function saveResultsAsData() {
+  const target = state.plans.find((p) => p.id === resultsPlanId);
+  if (!target || target !== plan() || busy()) return toast(t('Open the plan that was run, after it finishes.'), 'error');
+  const skipped = setColumns(target, results.lists());
+  if (skipped) return toast(t('{n} column(s) didn’t fit and were left out.', { n: skipped }), 'error', 5000);
+  showTab('data');
+  toast(t('Results saved as data sets.'), 'ok');
 }
 
 // A heading line for each row a "For each row" step works on.
@@ -1088,6 +1186,8 @@ function clearLog() {
   $('logList').replaceChildren();
   $('logSummary').textContent = '';
   $('logDownloadAll').hidden = true;
+  results = new Results();
+  renderResults();
 }
 
 function bindLog() {
@@ -1097,6 +1197,8 @@ function bindLog() {
   $('logBtn').addEventListener('click', () => showLog($('logPanel').hidden));
   $('logClose').addEventListener('click', () => showLog(false));
   $('logClear').addEventListener('click', clearLog);
+  $('resultsDownload').addEventListener('click', downloadResults);
+  $('resultsToData').addEventListener('click', saveResultsAsData);
   bindLogResize();
   // Chrome may ask once to allow multiple downloads from the extension.
   $('logDownloadAll').addEventListener('click', async () => {
@@ -1402,6 +1504,7 @@ const runner = new Runner({
   onWait: showWait,
   onRetry: logRetry,
   onScreenshot: logShot,
+  onExtract: addResult,
   onDone({ runs, ok, failed, stopped, ms }) {
     logSeparator(t(stopped ? 'Stopped · {ok}/{runs} runs ok · {time}' : 'Finished · {ok}/{runs} runs ok · {time}', { ok, runs, time: `${(ms / 1000).toFixed(1)} s` }));
     $('progressFill').style.width = stopped ? '0%' : '100%';
@@ -1447,6 +1550,7 @@ function startRun(onlyBlockId = null) {
     showTab('steps');
     $('progressFill').style.width = '0%';
     $('runStatus').textContent = t('Starting…');
+    resultsDone = true;
     const snapshot = structuredClone(plan());
     if (only) {
       // Test one step: just that step, once, with each data set's first value.
@@ -1497,6 +1601,7 @@ function renderAll() {
   renderSettings();
   renderDock();
   renderBanner();
+  renderResults();
 }
 
 async function init() {

@@ -67,6 +67,8 @@
         <span class="muted">Add one, or choose <em>+ New data set</em> in a Type text step.</span>
       </div>
       <button id="addDatasetBtn" class="btn btn-add"></button>
+      <button id="importCsvBtn" class="link-btn">Import from CSV…</button>
+      <input id="csvFile" type="file" accept=".csv,.tsv,.txt,text/csv" hidden>
       <p class="hint"><span id="privacyIcon"></span>Stored only on this device, unencrypted. Don't put passwords here.</p>
     </section>
 
@@ -165,6 +167,11 @@
       <button id="logDownloadAll" class="link-btn" hidden>Download all images</button>
       <button id="logClear" class="icon-btn" title="Clear the log" aria-label="Clear the log"></button>
       <button id="logClose" class="icon-btn" title="Hide the log" aria-label="Hide the log"></button>
+    </div>
+    <div id="resultsBar" class="results-bar" hidden>
+      <span id="resultsCount"></span>
+      <button id="resultsDownload" class="link-btn">Download CSV</button>
+      <button id="resultsToData" class="link-btn">Save as data sets</button>
     </div>
     <ol id="logList" class="log-list"></ol>
   </section>
