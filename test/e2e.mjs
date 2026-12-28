@@ -1019,6 +1019,65 @@ try {
     await site.goto(pageUrl);
   }
 
+  // ---- Extract text: per list row, reused by the next step, exported; CSV import.
+  {
+    await site.goto(pageUrl);
+    await site.bringToFront();
+    await waitUntil(panel, () => !document.getElementById('siteChip').hidden, 5000);
+    await site.evaluate(() => {
+      document.body.innerHTML = '<h1 id="shop">Corner Shop</h1><ul>'
+        + '<li class="r"><b>=Tea</b><a href="/article.html?1">more</a><input class="out"></li>'
+        + '<li class="r"><b>Coffee, ground</b><a href="/article.html?2">more</a><input class="out"></li></ul>';
+      window.typed = [];
+      document.body.addEventListener('change', (e) => window.typed.push(e.target.value));
+    });
+    await panel.click('#tab-steps');
+    await panel.locator('#importFile').setInputFiles({
+      name: 'extract.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ name: 'Extract', blocks: [
+        { type: 'extract', selector: '#shop', name: 'shop' },
+        { type: 'rows', row: 'li.r', max: 10, steps: [
+          { type: 'extract', selector: 'li.r b', name: 'item' },
+          { type: 'extract', selector: 'li.r a', what: 'link', name: 'url' },
+          { type: 'type', selector: 'li.r input', text: '{{shop}}: {{item}}' },
+        ] },
+      ] })),
+    });
+    await panel.click('#modal [type="submit"]');
+    await panel.click('#runBtn');
+    await waitUntil(panel, () => document.getElementById('runStatus').textContent.startsWith('Done'), 30000);
+    assert.deepEqual(await site.evaluate(() => window.typed), ['Corner Shop: =Tea', 'Corner Shop: Coffee, ground']);
+    assert.equal(await panel.textContent('#resultsCount'), '2 results');
+    await panel.screenshot({ path: join(out, 'panel-results.png') });
+    // A field holding only a read name is labelled as such, not as a missing set.
+    const rowsCard = panel.locator('#blockList li.t-rows ol.inner > li.block').nth(2);
+    await rowsCard.locator('.block-body textarea').fill('{{item}}');
+    await rowsCard.locator('.block-title').dispatchEvent('click');
+    await rowsCard.locator('.block-title').dispatchEvent('click');
+    assert.equal(await rowsCard.locator('.source-select').inputValue(), 'item');
+    assert.match(await rowsCard.locator('.uses-set').textContent(), /from an Extract step/);
+    const [download] = await Promise.all([panel.waitForEvent('download'), panel.click('#resultsDownload')]);
+    const csv = readFileSync(await download.path(), 'utf8');
+    assert.equal(csv, '\uFEFFrun,row,shop,item,url\r\n'
+      + `1,1,Corner Shop,'=Tea,${base}/article.html?1\r\n`
+      + `1,2,Corner Shop,"Coffee, ground",${base}/article.html?2\r\n`);
+    await panel.click('#resultsToData');
+    const sets = () => panel.locator('.dataset').evaluateAll((els) => els.map((e) => [e.querySelector('.ds-name').value, e.querySelector('textarea').value]));
+    assert.deepEqual((await sets()).slice(0, 2), [['shop', 'Corner Shop\nCorner Shop'], ['item', '=Tea\nCoffee, ground']]);
+    ok('extract text: read per row, typed back, exported to CSV and saved as data sets');
+
+    await panel.locator('#csvFile').setInputFiles({ name: 'd.csv', mimeType: 'text/csv', buffer: Buffer.from('item;First name\nMilk;An\n;Binh\n') });
+    await panel.click('#modal [type="submit"]');
+    const after = await sets();
+    assert.deepEqual(after.find(([n]) => n === 'item'), ['item', 'Milk\n']);
+    assert.deepEqual(after.find(([n]) => n === 'First_name'), ['First_name', 'An\nBinh']);
+    assert.equal(after.length, 4, 'same name is replaced, not duplicated');
+    ok('CSV import: one data set per column, blanks kept');
+    await panel.click('#logClear');
+    await panel.click('#tab-steps');
+    await site.goto(pageUrl);
+  }
+
   // ---- Restricted pages are refused. Without the "tabs" permission Chrome
   // hides chrome:// URLs, so the panel reports "restricted" or "can't see".
   await site.goto('chrome://version');

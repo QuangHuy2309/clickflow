@@ -339,6 +339,23 @@
     throw new StepError('Couldn’t find "{value}" in the list.', { value: raw });
   }
 
+  // Waits for the element, then a moment longer if it has no text yet.
+  async function extractValue(b) {
+    const el = await waitFor(b.selector, b.timeout);
+    if (el instanceof HTMLInputElement && el.type === 'password') throw new StepError('Password fields can’t be read.');
+    const read = () => {
+      if (b.what === 'link') return (el.closest('a[href]') || el.querySelector('a[href]'))?.href ?? '';
+      return String(fieldText(el) ?? '').replace(/\s+/g, ' ').trim().slice(0, 5000);
+    };
+    for (let waited = 0; !read() && waited < Math.min(1000, b.timeout); waited += 100) {
+      await sleep(100);
+      checkAbort();
+    }
+    if (b.what === 'link' && !read()) throw new StepError('That element has no link.');
+    flash(el);
+    return read();
+  }
+
   async function scrollStep(b) {
     if (b.mode === 'into-view') {
       const el = await waitFor(b.selector, b.timeout);
@@ -573,6 +590,10 @@
         case 'select':
           await selectValue(b);
           break;
+        case 'extract': {
+          const value = await extractValue(b);
+          return { ok: true, doc, ms: Date.now() - t0, value };
+        }
         case 'wait':
           await waitFor(b.selector, b.timeout, { visible: true, gone: b.mode === 'disappear' });
           break;

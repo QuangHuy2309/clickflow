@@ -9,6 +9,7 @@ export const BLOCK_UI = {
   select: { icon: 'select', desc: 'Pick a dropdown option or scroll a list to find it' },
   wait: { icon: 'wait', desc: 'Pause for a while or until something appears' },
   scroll: { icon: 'scroll', desc: 'Scroll the page or an element' },
+  extract: { icon: 'extract', desc: 'Read text or a link from the page into the results' },
   screenshot: { icon: 'camera', desc: 'Capture the page or one element as an image' },
   rows: { icon: 'rows', desc: 'Repeat steps for every row of a list that matches a rule' },
 };
@@ -38,6 +39,8 @@ function describe(b) {
   switch (b.type) {
     case 'click':
       return b.selector ? `${t(CLICK_VERB[b.button] || 'Click')} ${sel}` : t('Choose an element to click');
+    case 'extract':
+      return b.selector ? `${sel} → ${b.name || '?'}` : t('Choose an element to read');
     case 'screenshot':
       return `${b.selector ? sel : t('Visible page')} → ${short(b.name, 22) || 'screenshot'}.png`;
     case 'type':

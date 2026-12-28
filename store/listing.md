@@ -36,6 +36,8 @@ Create data sets, each its own list of values, and choose which one each text bo
 
 MORE THAN CLICKS
 • Right-click (custom context menus) and double-click
+• Extract text or links from a page, reuse them in later steps, and download them as CSV
+• Import data sets from a CSV file
 • Screenshot steps that capture the page or a single element, ready to download
 • A live activity log showing each step, its values, and its timing
 • English and Vietnamese interface
@@ -82,6 +84,8 @@ Tạo các bộ dữ liệu, mỗi bộ là một danh sách giá trị, rồi c
 
 HƠN CẢ NHẤP CHUỘT
 • Nhấp chuột phải (menu ngữ cảnh riêng của trang) và nhấp đúp
+• Trích xuất chữ hoặc liên kết trên trang, dùng lại ở bước sau và tải về dạng CSV
+• Nhập bộ dữ liệu từ tệp CSV
 • Bước chụp màn hình cả trang hoặc một phần tử, sẵn sàng tải xuống
 • Nhật ký trực tiếp cho thấy từng bước, giá trị và thời gian
 • Giao diện tiếng Việt và tiếng Anh

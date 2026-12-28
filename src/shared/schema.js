@@ -92,6 +92,22 @@ export const BLOCK_TYPES = {
       number('amount', 'Pixels (negative scrolls up)', 500, -100000, 100000, { show: (b) => b.mode === 'by' }),
     ],
   },
+  // Reads text (or a link) from the page. Later steps of the same run can use
+  // it as {{name}}, and every value is listed in the results.
+  extract: {
+    label: 'Extract text',
+    fields: [
+      selector('selector', 'Element', { required: true }),
+      choice('what', 'What to read', [
+        { value: 'text', label: 'Its text or value' },
+        { value: 'link', label: 'Its link address' },
+      ], 'text'),
+      text('name', 'Save as', 'result', {
+        required: true, maxLen: LIMITS.dataName, clean: (v) => cleanDataName(v),
+        hint: 'Later steps can type it with {{name}}, using the name you give here',
+      }),
+    ],
+  },
   screenshot: {
     label: 'Screenshot',
     fields: [
@@ -152,7 +168,8 @@ export const PLAN_FIELDS = {
   runsMode: ['auto', 'fixed'],
   // What a data set gives once a run number is past its last value.
   whenShort: ['cycle', 'empty', 'stop'],
-  split: ['auto', 'lines', 'comma'],
+  // "rows": one value per line, blank lines kept, so columns stay aligned.
+  split: ['auto', 'lines', 'comma', 'rows'],
 };
 
 // Data set names double as {{placeholders}}; "index" is reserved for the run number.
@@ -254,6 +271,7 @@ export function sanitizeBlock(raw) {
       case 'text':
       case 'textarea':
         block[f.key] = cleanString(v, f.maxLen, f.default);
+        if (f.clean) block[f.key] = f.clean(block[f.key]);
         break;
       case 'number':
         block[f.key] = cleanNumber(v, f.min, f.max, f.default);
@@ -278,7 +296,9 @@ export function sanitizeBlock(raw) {
 // Values in a data set: "auto" splits by lines when the text has more than
 // one line, else by commas.
 export function splitValues(text, split = 'auto') {
-  if (typeof text !== 'string' || !text.trim()) return [];
+  if (typeof text !== 'string') return [];
+  if (split === 'rows') return text ? text.split(/\r?\n/).map((s) => s.trim()) : [];
+  if (!text.trim()) return [];
   const mode = split === 'auto' ? (/\r?\n/.test(text.trim()) ? 'lines' : 'comma') : split;
   return text.split(mode === 'lines' ? /\r?\n/ : ',').map((s) => s.trim()).filter(Boolean);
 }

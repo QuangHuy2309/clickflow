@@ -1,7 +1,7 @@
 // Runs a plan: for each run, each enabled block in order.
 // Steps are sent to the page as structured data via chrome.scripting.
 
-import { planRuns, templateBlock, unknownPlaceholders } from '../shared/data.js';
+import { fillBlock, planRuns, unknownPlaceholders } from '../shared/data.js';
 import { t } from '../shared/i18n.js';
 import { BLOCK_TYPES, LIMITS, validateBlock, waitAfterMs } from '../shared/schema.js';
 import { friendlyError } from './site.js';
@@ -112,12 +112,15 @@ export class Runner {
     try {
       outer: for (let r = 0; r < values.length; r++) {
         let failed = false;
+        this._vars = {}; // what Extract steps read in this run
+        this._rowVars = null; // and in the current row of a loop
         for (let s = 0; s < blocks.length; s++) {
           if (!(await this._checkpoint())) break outer;
           const block = blocks[s];
-          const step = { ...templateBlock(block, values[r], r), timeout };
-          // Steps inside a row loop get this run's values too.
-          if (block.steps) step.steps = block.steps.filter((x) => x.enabled).map((x) => ({ ...templateBlock(x, values[r], r), timeout }));
+          const step = { ...fillBlock(block, values[r], this._vars, r), timeout };
+          // Steps inside a row loop are filled in as each one runs.
+          if (block.steps) step.steps = block.steps.filter((x) => x.enabled);
+          this._values = values[r];
           const info = { run: r, runs: values.length, step: s, steps: blocks.length, blockId: block.id };
           const res = await this._runStep(step, info);
           if (this._stopped) break outer;
@@ -162,7 +165,11 @@ export class Runner {
     if (this._stopped) return res;
     // Time spent paused isn't the step's fault, so it isn't counted.
     const ms = Math.round(performance.now() - t0 - (this._pausedMs - paused0));
-    if (!res.inner) this.hooks.onStepDone?.({ ...info, block: step, ok: res.ok, error: res.error, ms, loadMs: res.loadMs, rows: res.rows, opened: res.opened });
+    if (res.ok && step.type === 'extract') {
+      (this._rowVars || this._vars)[step.name] = res.value;
+      this.hooks.onExtract?.({ run: info.run, row: info.row ?? null, loop: info.loop, name: step.name, value: res.value });
+    }
+    if (!res.inner) this.hooks.onStepDone?.({ ...info, block: step, ok: res.ok, error: res.error, ms, loadMs: res.loadMs, rows: res.rows, opened: res.opened, value: res.value });
     if (!res.ok) {
       this.hooks.onStepError?.(info.blockId, res.error, info.run);
       return res;
@@ -410,17 +417,20 @@ export class Runner {
         if (!res.ok) return count ? { ...res, noRetry: true, error: t('Row {n}: {error}', { n: count + 1, error: res.error }) } : res;
         if (res.done) break;
         count++;
+        this._rowVars = {};
         this.hooks.onRow?.({ ...info, n: count, label: res.label });
         for (let i = 0; i < block.steps.length; i++) {
           if (!(await this._checkpoint())) throw new Stopped();
-          const inner = { ...block.steps[i], rowJob: token };
-          const r = await this._runStep(inner, { ...info, blockId: inner.id, row: count, sub: i, subs: block.steps.length });
+          const vars = { ...this._vars, ...this._rowVars };
+          const inner = { ...fillBlock(block.steps[i], this._values, vars, info.run), timeout: block.timeout, rowJob: token };
+          const r = await this._runStep(inner, { ...info, blockId: inner.id, loop: block.id, row: count, sub: i, subs: block.steps.length });
           if (this._stopped) throw new Stopped();
           // The inner step is already logged and marked; this ends the loop.
           if (!r.ok) return { ok: false, noRetry: true, inner: true, error: t('Row {n}: {error}', { n: count, error: r.error }) };
           if (i < block.steps.length - 1) await this._sleep(this._plan.stepDelay);
         }
       }
+      this._rowVars = null;
       return { ok: true, rows: count };
     } catch (e) {
       if (e instanceof Stopped) return { ok: false, error: t('Stopped.') };
