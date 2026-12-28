@@ -6,7 +6,9 @@ import { LANGS, captureStatic, getLang, setLang, t, translateStatic } from '../s
 import { dataRef, datasetValues, nameFromSelector, renameReferences, runCount, usedDatasets } from '../shared/data.js';
 import { BLOCK_UI, duration, summarize, typeLabel } from './blocks.js';
 import { h, icon } from './dom.js';
-import { exportPlan, flushState, loadState, readImportFile, saveLang, saveState } from './storage.js';
+import {
+  exportPlan, flushState, loadState, readImportFile, saveLang, saveState, watchPlans, watchSaveErrors,
+} from './storage.js';
 import { getAccess, friendlyError } from './site.js';
 import { Runner } from './runner.js';
 
@@ -128,7 +130,9 @@ async function planAction(action) {
     }
     case 'rename': {
       const name = await modal({ title: t('Rename plan'), input: p.name, confirm: t('Rename') });
-      if (name) { p.name = name; save(); renderPlanSelect(); }
+      // Looked up again: another window may have changed the list meanwhile.
+      const target = state.plans.find((x) => x.id === p.id);
+      if (name && target) { target.name = name; save(); renderPlanSelect(); }
       break;
     }
     case 'duplicate': {
@@ -833,7 +837,8 @@ async function deleteDataset(id) {
     });
     if (!ok) return;
   }
-  p.datasets = p.datasets.filter((x) => x.id !== id);
+  const current = plan(); // another window may have changed it meanwhile
+  current.datasets = current.datasets.filter((x) => x.id !== id);
   save();
   renderData();
   renderBlocks();
@@ -1542,6 +1547,9 @@ async function init() {
   bindSettings();
   bindData();
   watchTabs();
+  watchSaveErrors((e) => toast(t('ClickFlow couldn’t save your changes: {error}', { error: e.message }), 'error', 8000));
+  // Re-draw only if what's on screen changed in the other window.
+  watchPlans(state, (before) => (plan() === before ? renderPlanSelect() : renderAll()));
   window.addEventListener('pagehide', () => { stopRecording(); flushState(); });
 
   renderAll();

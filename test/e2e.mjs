@@ -160,10 +160,12 @@ try {
   await panel.waitForSelector('#runBtn svg');
   // A real side panel sits inside the page's window. This popup stands in for
   // it, and newer Chromium focuses it on click, so keep it out of the tab query.
-  await panel.evaluate(() => {
+  const ignorePopupFocus = () => {
     const query = chrome.tabs.query.bind(chrome.tabs);
     chrome.tabs.query = (q) => query(q.lastFocusedWindow ? { active: true, windowType: 'normal' } : q);
-  });
+  };
+  await panel.addInitScript(ignorePopupFocus); // for reloads
+  await panel.evaluate(ignorePopupFocus);
   await site.bringToFront();
   await waitUntil(panel, () => !document.getElementById('siteChip').hidden, 5000);
   ok('panel sees playground with site access:', await panel.textContent('#siteChip'));
@@ -905,6 +907,116 @@ try {
     assert.match(await panel.textContent('#tab-steps'), /^Steps/);
     await panel.click('#tab-steps');
     ok('language: switched to Vietnamese and back, remembered across reloads');
+  }
+
+  // ---- Regressions: each was found in a code review (lessons-learned/).
+  {
+    await site.goto(pageUrl);
+    await site.bringToFront();
+    await waitUntil(panel, () => !document.getElementById('siteChip').hidden, 5000);
+
+    // Runs one function of the injected actions.js on the playground tab.
+    const inPage = (method, args) => panel.evaluate(async ([method, args]) => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const target = { tabId: tab.id };
+      await chrome.scripting.executeScript({ target, files: ['src/content/actions.js'] });
+      const [res] = await chrome.scripting.executeScript({ target, func: (m, a) => window.__clickflow[m](...a), args: [method, args] });
+      return res.result;
+    }, [method, args]);
+
+    // The text backup waits, so a slow element isn't beaten by a namesake.
+    await site.evaluate(() => {
+      document.body.innerHTML = '<button id="old">Save</button><p id="hit"></p>';
+      const hit = (who) => () => { document.getElementById('hit').textContent += who; };
+      document.getElementById('old').addEventListener('click', hit('other'));
+      setTimeout(() => {
+        const real = Object.assign(document.createElement('button'), { id: 'real', textContent: 'Save' });
+        real.addEventListener('click', hit('real'));
+        document.body.append(real);
+      }, 400);
+    });
+    assert.equal((await inPage('run', [{ type: 'click', selector: '#real', fallbackText: 'Save', button: 'left', timeout: 5000 }, ''])).ok, true);
+    assert.equal(await site.textContent('#hit'), 'real', 'clicked the element the step names');
+    ok('text backup waits for the step’s own element');
+
+    // "1.234" is a decimal on an English page, a thousand on a Vietnamese one.
+    for (const [lang, cell, want, matches] of [
+      ['en', '1.234', '2', false], ['en', '1,234', '2', true], ['vi', '1.234', '2', true],
+      ['vi', '1,234', '2', false], ['en', '1.234,5', '1000', true], ['en', '0.125', '1', false],
+    ]) {
+      await site.evaluate(([lang, cell]) => {
+        document.documentElement.lang = lang;
+        document.body.innerHTML = `<ul><li class="r"><b>${cell}</b></li><li class="r"><b>0</b></li></ul>`;
+      }, [lang, cell]);
+      const res = await inPage('nextRow', [{ row: 'li.r', cell: 'li.r b', op: 'gt', value: want, timeout: 1000 }, '', `n-${lang}-${cell}`, true]);
+      assert.equal(!res.done, matches, `${lang}: ${cell} > ${want}`);
+    }
+    ok('row rules read decimals by the page’s language');
+
+    // A password shown as plain text is still not recorded.
+    await site.goto(pageUrl);
+    await panel.evaluate(async () => {
+      window.__steps = [];
+      chrome.runtime.onMessage.addListener((m) => { if (m.type === 'cf-rec' && m.sessionId === 'probe') window.__steps.push(m.step); });
+    });
+    await site.evaluate(() => {
+      document.body.innerHTML = '<input id="a" type="password"><button id="eye" type="button">Show</button>'
+        + '<input id="b" type="text" name="user_password">';
+      document.getElementById('eye').addEventListener('click', () => { document.getElementById('a').type = 'text'; });
+    });
+    await panel.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const target = { tabId: tab.id };
+      await chrome.scripting.executeScript({ target, files: ['src/content/selector.js', 'src/content/recorder.js'] });
+      await chrome.scripting.executeScript({ target, func: () => window.__clickflowRecorder.start('probe', '') });
+    });
+    await site.click('#eye');
+    await site.click('#a');
+    await site.keyboard.type('hunter2');
+    await site.click('#b');
+    await site.keyboard.type('s3cret');
+    await site.mouse.click(5, 300);
+    await waitUntil(panel, () => window.__steps.filter((s) => s.type === 'type').length >= 2);
+    const typed = await panel.evaluate(() => window.__steps.filter((s) => s.type === 'type'));
+    assert.deepEqual(typed.map((s) => [s.text, s.secret]), [['', true], ['', true]]);
+    ok('revealed and name-hinted password fields are not recorded');
+
+    // A second panel (another window) doesn't overwrite this one's plans.
+    const planBefore = await panel.inputValue('#planSelect');
+    const addPlan = async (page, name) => {
+      await page.click('#planMenuBtn');
+      await page.click('[data-action="new"]');
+      await page.fill('#modal input', name);
+      await page.click('#modal [type="submit"]');
+    };
+    const planNames = (page) => page.locator('#planSelect option').allTextContents();
+    const other = await context.newPage();
+    await other.goto(panelUrl);
+    await other.waitForSelector('#runBtn svg');
+    await addPlan(other, 'From the other window');
+    await waitUntil(panel, () => [...document.querySelectorAll('#planSelect option')].some((o) => o.textContent === 'From the other window'), 3000);
+    await addPlan(panel, 'From this window');
+    await panel.waitForTimeout(600);
+    for (const page of [panel, other]) {
+      const names = await planNames(page);
+      assert.ok(names.includes('From the other window') && names.includes('From this window'), names.join(', '));
+    }
+    await other.close();
+    ok('two panels keep each other’s plans');
+
+    // A failed save is reported instead of being lost silently.
+    await panel.evaluate(() => {
+      document.getElementById('toasts').replaceChildren();
+      window.__set = chrome.storage.local.set;
+      chrome.storage.local.set = () => Promise.reject(new Error('QUOTA_BYTES quota exceeded'));
+    });
+    await addPlan(panel, 'Too big');
+    await panel.waitForSelector('.toast.error', { timeout: 3000 });
+    assert.match(await panel.textContent('.toast.error'), /couldn.t save/i);
+    await panel.evaluate(() => { chrome.storage.local.set = window.__set; });
+    ok('a failed save shows an error');
+    await panel.selectOption('#planSelect', planBefore);
+    await site.goto(pageUrl);
   }
 
   // ---- Restricted pages are refused. Without the "tabs" permission Chrome

@@ -58,13 +58,19 @@
     return null;
   }
 
+  // How long the step's own element gets before the text backup is tried: a
+  // page still loading may show a namesake first.
+  const TEXT_BACKUP_AFTER_MS = 1500;
+
   // Resolves as soon as the element shows up (MutationObserver), with a poll
   // as a safety net for visibility changes that aren't DOM mutations. Time
   // spent paused doesn't count toward the timeout.
   function waitFor(selector, timeout, { visible = false, gone = false, fallbackText = '' } = {}) {
+    let left = timeout;
+    const textAfter = Math.min(TEXT_BACKUP_AFTER_MS, timeout / 2);
     const check = () => {
       checkAbort();
-      const el = query(selector) || (!gone && fallbackText ? findByText(fallbackText) : null);
+      const el = query(selector) || (!gone && fallbackText && timeout - left >= textAfter ? findByText(fallbackText) : null);
       const present = Boolean(el) && (!visible || isVisible(el));
       if (gone) return present ? null : true;
       return present ? el : null;
@@ -92,7 +98,6 @@
       observer.observe(document.documentElement, {
         childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'],
       });
-      let left = timeout;
       let last = Date.now();
       const poll = setInterval(() => {
         const now = Date.now();
@@ -393,11 +398,32 @@
   const fieldText = (el) => (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement
     ? el.value : el.textContent);
 
-  // "1.234", "1,234" and "1 234" are thousands; "1,5" and "1.5" are decimals.
+  // The decimal mark of the page's declared language, if it declares one.
+  function pageDecimal() {
+    try {
+      const lang = document.documentElement.lang;
+      return lang ? new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value : '';
+    } catch {
+      return ''; // not a valid language tag
+    }
+  }
+
+  // "1,5" is a decimal and "1 234" or "1.234.567" are whole numbers anywhere.
+  // With both marks, the last one is the decimal. A single mark before three
+  // digits ("1.234") is a decimal only if it's the page language's decimal
+  // mark, and otherwise separates thousands.
   function toNumber(s) {
     const m = /-?\d[\d.,\s]*/.exec(String(s));
     if (!m) return NaN;
-    return Number(m[0].replace(/\s/g, '').replace(/[.,](?=\d{3}(?:[.,]|$))/g, '').replace(',', '.'));
+    const n = m[0].replace(/\s/g, '').replace(/[.,]+$/, '');
+    const marks = n.match(/[.,]/g) || [];
+    const last = marks.at(-1);
+    const mixed = new Set(marks).size > 1;
+    const at = last ? n.lastIndexOf(last) : -1;
+    const decimal = Boolean(last) && (mixed || (marks.length === 1
+      && (n.length - at - 1 !== 3 || /^-?0[.,]/.test(n) || last === pageDecimal())));
+    const digits = (x) => x.replace(/[.,]/g, '');
+    return Number(decimal ? `${digits(n.slice(0, at))}.${n.slice(at + 1)}` : digits(n));
   }
 
   function compare(raw, op, want) {

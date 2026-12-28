@@ -23,7 +23,7 @@ ClickFlow has no content scripts that run on every page, and its service worker 
 - **The recorder is limited.**
   - It's injected only after you press Record, and only into that tab. It's re-injected after page loads in that tab and removed when you press Stop.
   - It records only real user input (`event.isTrusted`), so scripts on the page can't add steps.
-  - It never records the contents of password fields, or of fields marked as payment, one-time-code, or password autocomplete. Those steps are saved with an empty value and a note.
+  - It never records the contents of password fields (including ones switched to plain text by a "show password" button, or named like a password), or of fields marked as payment, one-time-code, or password autocomplete. Those steps are saved with an empty value and a note.
   - The panel accepts recorded steps only from the recording tab and only with the current session ID. Each step goes through the same schema sanitizer as an import.
 - **Screenshots stay local.** Captured images are kept in the side panel's memory and are discarded when it closes. They're saved only when you press Download, and never uploaded. The page badge is hidden while capturing.
 - **Enter from the page context.** To press Enter in a way page scripts recognize (`keyCode` 13), ClickFlow runs one small bundled function in the page's main world. It only dispatches key events to the step's field and submits that field's form if nothing reacted.

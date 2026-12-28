@@ -11,7 +11,7 @@ A Chrome extension for automating repetitive clicks and typing on web pages. You
 - **Then wait** on any step: pause 1 s to 59 min before the next step, with a live countdown.
 - **For each row:** pick one row of a list, set a rule (every row, ticked rows, or a cell that equals / is greater than / contains a value), and put steps inside. They run in each matching row, using elements picked in any row. Links clicked in a row open in background tabs, and ClickFlow scrolls to load more rows.
 - **Data sets:** a named list of values per field. Run *n* uses value *n*, and ClickFlow counts the runs for you, or you set a fixed number.
-- **Survives page changes:** stable selectors from the element picker, text fallback for clicks, waits for visible elements, retries.
+- **Survives page changes:** stable selectors from the element picker, text fallback for clicks (tried after 1.5 s), waits for visible elements, retries.
 - **Live log** with each step's values, timing, errors, and screenshots. Drag its top edge to resize it.
 - **Fast, with instant control:** about 50 ms per step, no waiting for slow images or ads. Pause, Stop, and Esc act immediately.
 - **Debug:** run one step, preview what a selector matches, undo a delete.
